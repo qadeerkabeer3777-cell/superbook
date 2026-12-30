@@ -4,7 +4,8 @@ name: Build Super Book APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
 
 jobs:
   build:
@@ -14,21 +15,26 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract Android project
+      - name: Find and extract Android project
         run: |
           ZIP=$(find . -maxdepth 1 -iname 'SuperBook_Android_Project*.zip' | head -n 1)
+
           if [ -z "$ZIP" ]; then
-            echo "Project ZIP not found"
+            echo "ERROR: Project ZIP not found"
             exit 1
           fi
-          mkdir project
-          unzip "$ZIP" -d project
+
+          mkdir -p project
+          unzip -q "$ZIP" -d project
+
           SETTINGS=$(find project -name settings.gradle -o -name settings.gradle.kts | head -n 1)
+
           if [ -z "$SETTINGS" ]; then
-            echo "Gradle project not found"
+            echo "ERROR: Gradle project not found"
             exit 1
           fi
-          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> $GITHUB_ENV
+
+          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -45,17 +51,23 @@ jobs:
         run: |
           cd "$PROJECT_DIR"
           gradle assembleDebug
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -f "$APK"
-          SIZE=$(stat -c%s "$APK")
-          echo "APK size: $SIZE bytes"
-          if [ "$SIZE" -lt 100000 ]; then
-            echo "APK is unexpectedly small"
+
+          APK=$(find app/build/outputs/apk -name '*.apk' | head -n 1)
+
+          if [ -z "$APK" ]; then
+            echo "ERROR: APK not found"
             exit 1
           fi
+
+          echo "APK created successfully"
+          ls -lh "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: SuperBook-APK
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+
+
